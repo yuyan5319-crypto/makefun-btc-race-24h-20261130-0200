@@ -81,9 +81,18 @@ class TideTurner:
                 self.buy_pending = False
                 self.cool = COOLDOWN
 
-    def note_bar(self, state):
-        """Record this batch's bar; returns its close in USD or None."""
-        bar = state.latest.get(SYMBOL)
+    def note_bar(self, state, batch):
+        """Record this batch's bar; returns its close in USD or None.
+
+        Only a bar this batch actually carries is recorded: on a gap minute
+        CBBTC is absent from the batch and state.latest would still hold the
+        previous bar, which must not be counted twice.
+        """
+        bar = None
+        for candidate in batch.get("bars") or []:
+            if candidate.get("symbol") == SYMBOL:
+                bar = candidate
+                break
         if bar is None:
             return None
         close = int(bar["c"]) / 100000.0
@@ -199,7 +208,7 @@ def on_batch(state, batch):
     if state.warming_up:
         return []
     BOT.note_fill(state, batch)
-    close = BOT.note_bar(state)
+    close = BOT.note_bar(state, batch)
     if close is None:
         return []
     order = BOT.try_exit(state, close)
